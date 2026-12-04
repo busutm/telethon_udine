@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com https://*.gstatic.com; connect-src 'self' https://www.googleapis.com https://*.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com https://*.google.com https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com https://*.gstatic.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Squadre Staffetta Telethon</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical race-office tool, calm and fast to scan.
+   IDEA: the relay start sheet: 24 hanging times, one runner per hour, like a race-bib board.
+   PICTURE: a 24-segment clock ring of the relay, filled hour by hour, beside the start sheet.
+   COLOUR and TYPE: white ground, ink, one race red, amber for warnings; Barlow Condensed for times and titles, Barlow for text.
+   LAYOUT: red band header with team switcher and tabs; ring + summary on the left, start sheet on the right; stacks under 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121316);--ink:light-dark(#16181d,#eceef2);--mut:light-dark(#5d6470,#a3a9b4);--line:light-dark(#e3e5ea,#2b2e35);--soft:light-dark(#f4f5f7,#1b1d22);--red:#d8132a;--redk:light-dark(#b30f22,#ff4d5f);--amb:light-dark(#b86e00,#f3b23c);--ambs:light-dark(#fff4dc,#3a2c0f);--ok:light-dark(#18794e,#52c88f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.time,.big{font-family:"Barlow Condensed",Barlow,sans-serif}
+.top{background:var(--red);color:#fff;padding:18px max(4vw,16px) 0}
+.top h1{margin:0;font-size:clamp(28px,4vw,40px);line-height:1.05;text-wrap:balance}
+.top p{margin:4px 0 12px;opacity:.9}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tabs{display:flex;gap:4px;margin-top:14px;overflow-x:auto}
+.tabs button{background:transparent;color:#fff;border:0;border-radius:8px 8px 0 0;padding:10px 18px;font:600 16px Barlow,sans-serif;cursor:pointer;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+select,input,textarea{font:16px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px}
+.top select{border-color:transparent;font-weight:600;max-width:100%}
+textarea{width:100%;font:13px/1.4 ui-monospace,monospace}
+button{font:600 15px Barlow,sans-serif;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:9px 14px;min-height:44px;cursor:pointer}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+.top button{background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.4);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--amb);outline-offset:1px}
+button:disabled{opacity:.45;cursor:default}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.note{padding:10px 14px;border-radius:8px;background:var(--ambs);color:var(--ink);margin-bottom:16px}
+.note:empty{display:none}
+.lay{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;align-items:start;max-width:1400px}
+.side{position:sticky;top:12px}
+.ring{width:100%;aspect-ratio:1}
+.ring path{cursor:pointer}
+.stats{list-style:none;padding:0;margin:12px 0 16px;display:grid;gap:4px;color:var(--mut)}
+.stats b{color:var(--ink)}
+.acts{display:grid;gap:8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th{font:600 13px Barlow,sans-serif;color:var(--mut);text-align:left;padding:6px 8px;border-bottom:2px solid var(--ink);white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.empty td{background:var(--soft)}
+tr.flash td{animation:fl 1.2s}
+@keyframes fl{from{background:var(--ambs)}}
+.time{font-size:22px;font-weight:700;white-space:nowrap;line-height:1}
+.time small{display:block;font:500 12px Barlow,sans-serif;color:var(--mut)}
+.pick{width:100%;min-width:230px}
+#grid{min-width:780px}
+.mini{margin-top:4px;font-size:14px;color:var(--mut)}.mini .link{font-size:14px;min-height:28px}
+@media(max-width:600px){#grid{min-width:0}.pick{min-width:0}}
+.nw{white-space:nowrap}
+.warn{color:var(--amb);font-size:13px;font-weight:600}
+.err{color:var(--redk);font-size:13px;font-weight:600}
+.ico{min-height:36px;padding:4px 10px;font-size:14px}
+.link{border:0;background:none;color:var(--redk);padding:0;min-height:0;font-weight:600;text-align:left}
+.muted{color:var(--mut)}
+.row2{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+#ov.on{display:flex}
+#dlg{background:var(--bg);border-radius:14px;padding:22px;width:min(560px,100%);max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+#dlg h2{margin:0 0 14px;font-size:28px;line-height:1.05}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.form .w{grid-column:1/-1}
+.dact{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
+#toast.on{opacity:1}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){tr.flash td{animation:none}#toast{transition:none}}
+@media(max-width:900px){.lay{grid-template-columns:minmax(0,1fr)}.side{position:static;display:grid;grid-template-columns:180px minmax(0,1fr);gap:16px}.side .acts{grid-column:1/-1}}
+@media(max-width:600px){.form{grid-template-columns:1fr}.side{grid-template-columns:1fr}.ring{max-width:240px;margin:auto}table{font-size:14px}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mut);font-size:13px}.stack td:empty{display:none}}
+
+.sec{font-size:24px;margin:22px 0 10px;line-height:1.1}
+.cfg{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:32px;max-width:1300px;align-items:start}
+.cfg .sec:first-child{margin-top:0}
+.guide{background:var(--soft);border-radius:12px;padding:16px 20px}.guide summary{font-weight:700;cursor:pointer;min-height:32px}.guide li{margin:8px 0}
+.checks{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px}.checks .ok{color:var(--ok)}.checks .ko{color:var(--amb)}
+.checks li .ico{margin-left:8px}
+body.ro .w-ed{display:none!important}body:not(.adm) .w-adm{display:none!important}
+@media(max-width:900px){.cfg{grid-template-columns:minmax(0,1fr)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top">
+  <h1>Staffetta 24×1 ora: gestione squadre</h1>
+  <p>Database su Google Drive · anagrafica atleti, fasce orarie e lista per il portale iscrizioni.</p>
+  <div class="bar">
+    <select id="team" aria-label="Squadra"></select>
+    <button id="bNew" class="w-ed">+ Nuova squadra</button>
+    <button id="bEditT" class="w-ed">Modifica squadra</button>
+    <button id="bDelT" class="w-ed">Elimina</button>
+    <span style="flex:1"></span>
+    <span id="who" style="font-weight:600"></span>
+    <button id="bIn">Accedi con Google</button>
+    <button id="bOut" hidden>Esci</button>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-t="sq" aria-selected="true">Squadra</button>
+    <button role="tab" data-t="an" aria-selected="false">Anagrafica</button>
+    <button role="tab" data-t="im" aria-selected="false" class="w-ed">Importa da Excel</button>
+    <button role="tab" data-t="ut" aria-selected="false" class="w-adm">Utenti</button>
+    <button role="tab" data-t="cfg" aria-selected="false">Impostazioni</button>
+  </nav>
+</header>
+
+<main class="band">
+  <div class="note" id="note"></div>
+
+  <section id="v-sq">
+    <div class="lay">
+      <aside class="side">
+        <svg class="ring" id="ring" viewBox="0 0 300 300" role="img" aria-label="Fasce orarie coperte"></svg>
+        <div>
+          <ul class="stats" id="stats"></ul>
+          <div class="acts">
+            <button class="pri" id="bXlsx">Scarica Excel (tutte le squadre)</button>
+            <button id="bCopy">Copia lista per il portale</button>
+            <button id="bUndo" class="w-ed" disabled>Annulla ultima modifica</button>
+            <button id="bReload">Ricarica da Drive</button>
+            <a id="portal" class="muted" href="#" target="_blank" rel="noopener noreferrer" hidden>Apri "Nuovo Atleta" sul portale</a>
+          </div>
+        </div>
+      </aside>
+      <div class="scroll">
+        <table class="stack" id="grid">
+          <thead><tr><th>Fascia</th><th>Atleta</th><th>Nascita</th><th>Sesso · taglia</th><th>Cellulare</th><th>Controlli</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-an" hidden>
+    <div class="row2">
+      <input id="q" type="search" placeholder="Cerca per nome, cognome o telefono" style="flex:1 1 260px" aria-label="Cerca atleta">
+      <button class="pri w-ed" id="bAddA">+ Nuovo atleta</button>
+      <button id="bLog">Ultime modifiche</button>
+    </div>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Atleta</th><th>Nascita</th><th>Sesso</th><th>Taglia</th><th>Cellulare</th><th>Email</th><th>Squadre e fasce</th><th></th></tr></thead>
+        <tbody id="anag"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="v-im" hidden>
+    <p style="max-width:70ch">Nell'Excel seleziona dalla riga di intestazione (Dalle, Alle, Nome, Cognome, Data di Nascita…) fino all'ultima riga, copia e incolla qui. Gli atleti già presenti con lo stesso nome e cognome vengono aggiornati, non duplicati.</p>
+    <textarea id="imTxt" rows="10" aria-label="Righe incollate dall'Excel"></textarea>
+    <div class="row2" style="margin-top:12px">
+      <label>Assegna le fasce alla squadra:
+        <select id="imTeam"></select>
+      </label>
+      <button id="bPrev">Anteprima</button>
+      <button class="pri" id="bImp" disabled>Importa</button>
+    </div>
+    <div id="imOut"></div>
+  </section>
+
+  <section id="v-ut" hidden>
+    <h2 class="sec">Utenti autorizzati</h2>
+    <p class="muted" style="max-width:75ch">Aggiungere un utente condivide il file del database con il suo account Google (Editor per admin e referenti, Visualizzatore per i lettori) e gli manda l'email di invito. Rimuoverlo revoca la condivisione.</p>
+    <form class="row2" id="fU" autocomplete="off">
+      <input name="email" type="email" required placeholder="email Google" style="flex:2 1 220px" aria-label="Email">
+      <input name="nome" placeholder="Nome (facoltativo)" style="flex:1 1 160px" aria-label="Nome">
+      <select name="ruolo" aria-label="Ruolo"><option value="referente">Referente (modifica)</option><option value="lettore">Lettore (sola lettura)</option><option value="admin">Amministratore</option></select>
+      <button class="pri" type="submit">Aggiungi e condividi</button>
+    </form>
+    <div class="scroll"><table class="stack"><thead><tr><th>Utente</th><th>Ruolo</th><th>Accesso al file su Drive</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+    <div id="extraPerm"></div>
+  </section>
+
+  <section id="v-cfg" hidden>
+    <div class="cfg">
+      <div>
+        <h2 class="sec">1 · Collegamento a Google</h2>
+        <form class="form" id="fC" autocomplete="off">
+          <label class="w">Client ID OAuth<input name="clientId" placeholder="123456789-abc….apps.googleusercontent.com" spellcheck="false"></label>
+          <label>Chiave API (per scegliere il file)<input name="apiKey" placeholder="AIza…" spellcheck="false"></label>
+          <label>Numero progetto<input name="appId" inputmode="numeric" placeholder="123456789012" spellcheck="false"></label>
+          <div class="w"><button class="pri" type="submit">Salva impostazioni</button></div>
+        </form>
+        <h2 class="sec">2 · File del database</h2>
+        <div id="fileInfo" class="muted">Nessun file scelto.</div>
+        <div class="row2" style="margin-top:10px">
+          <button id="bPick" class="pri">Scegli il file staffetta.db su Drive</button>
+          <button id="bDlDb">Scarica copia del database (.db)</button>
+        </div>
+        <h2 class="sec">3 · Sicurezza</h2>
+        <ul id="secList" class="checks"></ul>
+        <div class="row2"><button id="bLockShare" class="w-adm">Impedisci ai referenti di ricondividere il file</button><button id="bLink" class="w-adm">Copia link per i referenti</button></div>
+      </div>
+      <details class="guide" open>
+        <summary>Come preparare il progetto Google (una volta sola)</summary>
+        <ol>
+          <li>Vai su <b>console.cloud.google.com</b>, crea un progetto (es. "Staffetta"). Il <b>numero progetto</b> è nella pagina iniziale del progetto.</li>
+          <li>In <b>API e servizi → Libreria</b> abilita <b>Google Drive API</b> e <b>Google Picker API</b>.</li>
+          <li>In <b>Schermata consenso OAuth</b> (Google Auth Platform): tipo <b>Esterno</b>, nome app, tua email; tra gli ambiti aggiungi solo <code>…/auth/drive.file</code>. Pubblica l'app ("In produzione"): con questo ambito non serve la verifica di Google.</li>
+          <li>In <b>Credenziali → Crea credenziali → ID client OAuth</b>, tipo <b>Applicazione web</b>. In "Origini JavaScript autorizzate" metti l'indirizzo dove pubblichi questa pagina (es. <code>https://tuonome.github.io</code>).</li>
+          <li>Sempre in Credenziali crea una <b>Chiave API</b>, poi limitala: restrizione "Referrer HTTP" con il tuo indirizzo (es. <code>https://tuonome.github.io/*</code>) e, tra le API, solo <b>Google Picker API</b>.</li>
+          <li>Carica <code>staffetta.db</code> nel tuo Google Drive, poi qui premi <b>Accedi con Google</b> e <b>Scegli il file</b>. Il primo che lo apre diventa amministratore.</li>
+        </ol>
+        <p class="muted">Client ID, chiave API e numero progetto non sono segreti: identificano l'app. L'accesso ai dati è deciso da Google: entra solo chi ha il file condiviso ed è nell'elenco utenti.</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<datalist id="dl"></datalist>
+<div id="ov"><div id="dlg" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status"></div>
+
+<script src="sql-wasm.js"></script>
+<script src="xlsx.full.min.js" defer></script>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script src="https://apis.google.com/js/api.js" async></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const H0=15, N=24;
+const slotHour=i=>(H0+i)%24;
+const slotLbl=i=>pad(slotHour(i))+':00';
+const fmtD=iso=>iso?iso.split('-').reverse().join('/'):'';
+const uid=p=>p+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const keyName=a=>(a.nome+' '+a.cognome).toLowerCase().replace(/\s+/g,' ').trim();
+const nowIso=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())};
+
+const S={atl:new Map(),teams:[],users:[],cur:null,tab:'sq',undo:[],ro:!0,admin:!1};
+try{S.cur=localStorage.getItem('tu_cur');S.tab=localStorage.getItem('tu_tab')||'sq'}catch(e){}
+
+/* =================== Google Drive + SQLite =================== */
+const API='https://www.googleapis.com/drive/v3/';
+const UP='https://www.googleapis.com/upload/drive/v3/';
+const SCOPE='https://www.googleapis.com/auth/drive.file';
+const RX={clientId:/^[\w-]+\.apps\.googleusercontent\.com$/,apiKey:/^[\w-]{30,60}$/,appId:/^\d{6,20}$/,fileId:/^[\w-]{20,100}$/};
+const G={cfg:{},token:null,exp:0,tc:null,pend:null,SQL:null,db:null,file:null,version:null,me:null,busy:Promise.resolve(),batch:0,dirty:!1,perms:null};
+
+function loadCfg(){
+  try{G.cfg=JSON.parse(localStorage.getItem('staffetta_cfg')||'{}')||{}}catch(e){G.cfg={}}
+  const m=location.hash.match(/^#config=([A-Za-z0-9_-]+)$/);
+  if(m){try{const c=JSON.parse(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')));for(const k in RX)if(typeof c[k]==='string'&&RX[k].test(c[k]))G.cfg[k]=c[k];saveCfg()}catch(e){}
+    history.replaceState(null,'',location.pathname+location.search)}
+  for(const k in RX)if(G.cfg[k]&&!RX[k].test(G.cfg[k]))delete G.cfg[k];
+}
+function saveCfg(){try{localStorage.setItem('staffetta_cfg',JSON.stringify(G.cfg))}catch(e){}}
+const configured=()=>!!G.cfg.clientId;
+
+function getToken(interactive){
+  return new Promise((res,rej)=>{
+    if(G.token&&Date.now()<G.exp-60000)return res(G.token);
+    const oa=window.google&&google.accounts&&google.accounts.oauth2;
+    if(!oa)return rej({message:'Libreria di accesso Google non caricata: controlla la connessione e ricarica la pagina.'});
+    if(!G.tc)G.tc=oa.initTokenClient({client_id:G.cfg.clientId,scope:SCOPE,
+      callback:r=>{const p=G.pend;G.pend=null;if(!p)return;if(r.error||!r.access_token)return p.rej({message:'Accesso Google non riuscito ('+(r.error||'nessun token')+')'});
+        if(!oa.hasGrantedAllScopes(r,SCOPE))return p.rej({message:'Serve il permesso di accesso ai file di Drive aperti con questa app.'});
+        G.token=r.access_token;G.exp=Date.now()+(+r.expires_in||3600)*1000;p.res(G.token)},
+      error_callback:e=>{const p=G.pend;G.pend=null;p&&p.rej({message:e&&e.type==='popup_failed_to_open'?'Il browser ha bloccato la finestra di accesso: consenti i popup per questo sito.':'Accesso annullato.'})}});
+    G.pend={res,rej};
+    G.tc.requestAccessToken({prompt:interactive?'':'none'});
+  });
+}
+async function gfetch(url,opt={},raw){
+  if(!G.token||Date.now()>G.exp-60000)throw{code:'auth',message:'Sessione Google scaduta: premi "Accedi con Google".'};
+  let r;
+  try{r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+G.token}})}catch(e){throw{code:'net',message:'Google Drive non raggiungibile.'}}
+  if(r.status===401){G.token=null;sessionUi();throw{code:'auth',message:'Sessione Google scaduta: premi "Accedi con Google".'}}
+  if(!r.ok){let m='';try{m=(await r.json()).error.message}catch(e){}
+    throw{code:'http',status:r.status,message:r.status===404?'File non trovato o non condiviso con il tuo account.':r.status===403?'Permesso negato da Google Drive'+(m?': '+m:'.'):'Errore Drive '+r.status+(m?': '+m:'')}}
+  return raw?r.arrayBuffer():r.status===204?null:r.json();
+}
+const FILE_FIELDS='id,name,version,modifiedTime,webViewLink,writersCanShare,owners(emailAddress,displayName),capabilities(canEdit,canShare)';
+const fid=()=>encodeURIComponent(G.cfg.fileId);
+
+async function openDb(){
+  if(!G.cfg.fileId)throw{message:'Scegli il file del database in Impostazioni.'};
+  const meta=await gfetch(API+'files/'+fid()+'?supportsAllDrives=true&fields='+FILE_FIELDS);
+  const buf=await gfetch(API+'files/'+fid()+'?alt=media&supportsAllDrives=true',{},!0);
+  let db;
+  try{db=new G.SQL.Database(new Uint8Array(buf));const r=db.exec("SELECT v FROM meta WHERE k='schema'");if(!r.length||r[0].values[0][0]!=='staffetta-1')throw 0}
+  catch(e){db&&db.close();throw{message:'Il file "'+meta.name+'" non è un database della staffetta.'}}
+  db.run('PRAGMA foreign_keys=ON');
+  if(G.db)G.db.close();
+  G.db=db;G.file=meta;G.version=meta.version;
+  readAll();
+}
+function q(sql,p){const st=G.db.prepare(sql);if(p)st.bind(p);const out=[];while(st.step())out.push(st.getAsObject());st.free();return out}
+function readAll(){
+  S.atl=new Map(q('SELECT id,nome,cognome,nascita,sesso,taglia,tel,email,note FROM atleti').map(a=>[a.id,a]));
+  const f=q('SELECT squadra,slot,atleta FROM fasce');
+  S.teams=q('SELECT id,nome,data,portale FROM squadre ORDER BY nome COLLATE NOCASE').map(t=>({...t,slots:Array(N).fill('')}));
+  const byId=new Map(S.teams.map(t=>[t.id,t]));f.forEach(r=>{const t=byId.get(r.squadra);if(t&&r.slot>=0&&r.slot<N)t.slots[r.slot]=r.atleta||''});
+  S.users=q('SELECT email,nome,ruolo,attivo FROM utenti ORDER BY ruolo,email');
+  render();
+}
+async function upload(){
+  const bytes=G.db.export();G.db.run('PRAGMA foreign_keys=ON');
+  const r=await gfetch(UP+'files/'+fid()+'?uploadType=media&supportsAllDrives=true&fields=version,modifiedTime',{method:'PATCH',headers:{'Content-Type':'application/x-sqlite3'},body:bytes});
+  G.version=r.version;G.file.modifiedTime=r.modifiedTime;G.dirty=!1;
+}
+/* Ogni modifica: controlla la versione su Drive (se un altro referente ha salvato, ricarica prima), applica, salva. */
+function write(desc,fn){
+  const run=async()=>{
+    if(S.ro)throw{message:'Hai accesso in sola lettura.'};
+    if(!G.batch||!G.dirty){const m=await gfetch(API+'files/'+fid()+'?supportsAllDrives=true&fields=version');if(m.version!==G.version)await openDb()}
+    try{G.db.run('BEGIN');fn(G.db);G.db.run('INSERT INTO storico(ts,utente,azione) VALUES(?,?,?)',[nowIso(),G.me.email,desc]);
+      G.db.run('DELETE FROM storico WHERE id <= (SELECT MAX(id) FROM storico) - 3000');G.db.run('COMMIT')}
+    catch(e){try{G.db.run('ROLLBACK')}catch(_){}throw{message:'Dati non validi: '+(e.message||e)}}
+    if(G.batch){G.dirty=!0;return}
+    try{await upload()}catch(e){await openDb().catch(()=>{});throw e}
+  };
+  const p=G.busy.then(run,run);G.busy=p.catch(()=>{});
+  return p.then(readAll,e=>{readAll();fail(e);throw e});
+}
+async function batch(fn){
+  G.batch++;
+  try{await fn()}finally{G.batch--}
+  if(!G.batch&&G.dirty){const p=G.busy.then(()=>upload());G.busy=p.catch(()=>{});try{await p}catch(e){await openDb().catch(()=>{});readAll();fail(e);throw e}}
+}
+function fail(e){if(!e)return;toast(e.message||'Operazione non riuscita');if(e.code==='auth')sessionUi()}
+
+const ATL=['nome','cognome','nascita','sesso','taglia','tel','email','note'];
+function cleanAth(d){
+  const a={};ATL.forEach(k=>a[k]=String(d[k]??'').trim().slice(0,k==='note'?500:120));
+  if(!a.nome||!a.cognome)throw{message:'Nome e cognome sono obbligatori.'};
+  if(a.nascita&&!/^\d{4}-\d{2}-\d{2}$/.test(a.nascita))throw{message:'Data di nascita non valida.'};
+  a.sesso=a.sesso.toLowerCase();if(!['','m','f'].includes(a.sesso))a.sesso='';
+  a.tel=a.tel.replace(/^(\+39|0039)/,'').replace(/\D/g,'');return a;
+}
+async function put(col,id,data){
+  if(col==='atleti'){
+    let a;try{a=cleanAth(data)}catch(e){fail(e);throw e}
+    const ex=S.atl.has(id);
+    await write((ex?'modificato':'aggiunto')+' atleta '+a.cognome+' '+a.nome,db=>db.run(
+      'INSERT INTO atleti(id,'+ATL.join(',')+',updated_at,updated_by) VALUES(?,'+ATL.map(()=>'?').join(',')+',?,?) ON CONFLICT(id) DO UPDATE SET '+ATL.map(k=>k+'=excluded.'+k).join(',')+',updated_at=excluded.updated_at,updated_by=excluded.updated_by',
+      [id,...ATL.map(k=>a[k]),nowIso(),G.me.email]));
+  }else{
+    const nome=String(data.nome||'').trim().slice(0,80),portale=String(data.portale||'').trim();
+    if(!nome){fail({message:'Il nome della squadra è obbligatorio.'});throw 0}
+    if(portale&&!/^\d{1,10}$/.test(portale)){fail({message:'Il numero squadra del portale deve essere numerico.'});throw 0}
+    await write((S.teams.some(t=>t.id===id)?'modificata':'creata')+' squadra '+nome,db=>{
+      db.run('INSERT INTO squadre(id,nome,data,portale,updated_at,updated_by) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET nome=excluded.nome,data=excluded.data,portale=excluded.portale,updated_at=excluded.updated_at,updated_by=excluded.updated_by',[id,nome,String(data.data||'').trim().slice(0,60),portale,nowIso(),G.me.email]);
+      if(data.slots)data.slots.forEach((a,i)=>setSlot(db,id,i,a));
+    });
+  }
+}
+function setSlot(db,sid,i,aid){
+  if(aid&&!db.exec('SELECT 1 FROM atleti WHERE id=?',[aid]).length)aid='';
+  db.run('INSERT INTO fasce(squadra,slot,atleta) VALUES(?,?,?) ON CONFLICT(squadra,slot) DO UPDATE SET atleta=excluded.atleta',[sid,i,aid||null]);
+}
+async function del(col,id){
+  if(col==='atleti'){const a=S.atl.get(id);await write('eliminato atleta '+(a?a.cognome+' '+a.nome:id),db=>{db.run('UPDATE fasce SET atleta=NULL WHERE atleta=?',[id]);db.run('DELETE FROM atleti WHERE id=?',[id])})}
+  else{const t=S.teams.find(x=>x.id===id);await write('eliminata squadra '+(t?t.nome:id),db=>{db.run('DELETE FROM fasce WHERE squadra=?',[id]);db.run('DELETE FROM squadre WHERE id=?',[id])})}
+}
+const teamData=t=>({nome:t.nome,data:t.data||'',portale:t.portale||'',slots:t.slots});
+
+/* =================== controlli sui dati =================== */
+function athWarn(a){
+  const w=[];if(!a.nascita)w.push('data di nascita');if(!a.sesso)w.push('sesso');if(!a.tel)w.push('cellulare');
+  const out=w.length?['manca '+w.join(', ')]:[];
+  if(a.tel&&a.tel.replace(/\D/g,'').length!==10)out.push('cellulare di '+a.tel.replace(/\D/g,'').length+' cifre');
+  return out;
+}
+function slotIssues(t,i){
+  const id=t.slots[i];if(!id)return{err:[],warn:[]};
+  const err=[],warn=[];
+  if(!S.atl.has(id))err.push('atleta eliminato');
+  S.teams.forEach(o=>{if(o.id!==t.id&&o.slots[i]===id)err.push('corre alla stessa ora in '+o.nome)});
+  const dup=t.slots.map((x,k)=>x===id&&k!==i?slotLbl(k):null).filter(Boolean);
+  if(dup.length)warn.push('corre anche alle '+dup.join(', '));
+  const a=S.atl.get(id);if(a)warn.push(...athWarn(a));
+  return{err,warn};
+}
+const curTeam=()=>S.teams.find(t=>t.id===S.cur)||S.teams[0]||null;
+const label=a=>a.cognome+' '+a.nome+(a.nascita?' · '+fmtD(a.nascita):'');
+
+/* =================== render =================== */
+function render(){
+  const t=curTeam();S.cur=t?t.id:null;
+  document.body.classList.toggle('ro',S.ro);document.body.classList.toggle('adm',S.admin);
+  if((S.tab==='ut'&&!S.admin)||(S.tab==='im'&&S.ro))S.tab='sq';
+  $('#team').innerHTML=S.teams.length?S.teams.map(x=>`<option value="${esc(x.id)}"${x.id===S.cur?' selected':''}>${esc(x.nome)}</option>`).join(''):'<option>Nessuna squadra</option>';
+  $('#imTeam').innerHTML='<option value="">Nessuna (solo anagrafica)</option>'+S.teams.map(x=>`<option value="${esc(x.id)}"${x.id===S.cur?' selected':''}>${esc(x.nome)}</option>`).join('');
+  ['bEditT','bDelT','bXlsx','bCopy'].forEach(b=>$('#'+b).disabled=!t);
+  const sorted=[...S.atl.values()].sort((a,b)=>(a.cognome+a.nome).localeCompare(b.cognome+b.nome,'it'));
+  $('#dl').innerHTML=sorted.map(a=>`<option value="${esc(label(a))}"></option>`).join('');
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===S.tab));
+  ['sq','an','im','ut','cfg'].forEach(k=>$('#v-'+k).hidden=S.tab!==k);
+  renderTeam(t);renderAnag();renderUsers();renderCfg();
+  try{localStorage.setItem('tu_cur',S.cur||'');localStorage.setItem('tu_tab',S.tab)}catch(e){}
+}
+
+function renderTeam(t){
+  const tb=$('#grid tbody');
+  if(!t){tb.innerHTML=`<tr><td colspan="6" class="muted">${G.db?'Nessuna squadra: creane una con "+ Nuova squadra".':'Accedi con Google per caricare i dati.'}</td></tr>`;$('#ring').innerHTML='';$('#stats').innerHTML='';$('#portal').hidden=!0;return}
+  let filled=0,errs=0,warns=0;const uniq=new Set();
+  tb.innerHTML=t.slots.map((id,i)=>{
+    const a=id&&S.atl.get(id);const is=slotIssues(t,i);
+    if(id){filled++;uniq.add(id)}if(is.err.length)errs++;else if(is.warn.length)warns++;
+    const msg=is.err.map(x=>`<div class="err">${esc(x)}</div>`).join('')+is.warn.map(x=>`<div class="warn">${esc(x)}</div>`).join('');
+    return `<tr id="r${i}" class="${id?'':'empty'}">
+      <td><div class="time">${slotLbl(i)}<small>fino alle ${pad(slotHour(i+1))}:00 · fraz. ${i+1}</small></div></td>
+      <td><input class="pick" list="dl" data-i="${i}" value="${a?esc(label(a)):''}" placeholder="${S.ro?'':'Scegli o scrivi un nome…'}" aria-label="Atleta fascia ${slotLbl(i)}"${S.ro?' disabled':''}>${id&&!S.ro?`<div class="mini">${a?`<button class="link" data-ed="${esc(id)}">Modifica dati</button> · `:''}<button class="link" data-clr="${i}">Libera fascia</button></div>`:''}</td>
+      <td class="nw">${a?esc(fmtD(a.nascita)):''}</td><td class="nw">${a?esc([(a.sesso||'').toUpperCase(),a.taglia].filter(Boolean).join(' · ')):''}</td>
+      <td class="nw">${a?esc(a.tel||''):''}</td><td style="min-width:140px">${msg}</td></tr>`;
+  }).join('');
+  drawRing(t);
+  $('#stats').innerHTML=`<li><b>${uniq.size}</b> atleti diversi${filled>uniq.size?` (${filled-uniq.size} doppie frazioni)`:''}</li>`
+    +`<li><b>${errs}</b> conflitti · <b>${warns}</b> fasce con dati da completare</li>`+(t.data?`<li>${esc(t.data)}</li>`:'');
+  const p=$('#portal');if(t.portale&&/^\d+$/.test(t.portale)){p.hidden=!1;p.href='https://iscrizioni.telethonudine.it/home/team/'+t.portale+'/athlete/add'}else p.hidden=!0;
+  $('#bUndo').disabled=!S.undo.some(u=>u.id===t.id);
+}
+
+function drawRing(t){
+  const c=150,R=128,r=92,seg=2*Math.PI/N;let s='';
+  t.slots.forEach((id,i)=>{
+    const a0=-Math.PI/2+i*seg+.012,a1=a0+seg-.024,is=slotIssues(t,i);
+    const P=(rad,a)=>(c+rad*Math.cos(a)).toFixed(1)+' '+(c+rad*Math.sin(a)).toFixed(1);
+    const fill=!id?'transparent':is.err.length?'var(--redk)':is.warn.length?'var(--amb)':'var(--red)';
+    s+=`<path data-s="${i}" d="M${P(R,a0)} A${R} ${R} 0 0 1 ${P(R,a1)} L${P(r,a1)} A${r} ${r} 0 0 0 ${P(r,a0)}Z" fill="${fill}" stroke="var(--line)" stroke-width="1.5" opacity="${is.err.length?.55:1}"><title>${slotLbl(i)} ${esc(id&&S.atl.get(id)?label(S.atl.get(id)):'libera')}</title></path>`;
+    if(i%3===0){const a=-Math.PI/2+i*seg;s+=`<text x="${(c+(R+12)*Math.cos(a)).toFixed(1)}" y="${(c+(R+12)*Math.sin(a)+4).toFixed(1)}" text-anchor="middle" font-size="11" fill="var(--mut)" font-family="Barlow">${slotHour(i)}</text>`}
+  });
+  s+=`<text x="150" y="146" text-anchor="middle" font-family="Barlow Condensed" font-weight="700" font-size="40" fill="var(--ink)">${t.slots.filter(Boolean).length}/24</text><text x="150" y="170" text-anchor="middle" font-size="13" fill="var(--mut)" font-family="Barlow">fasce coperte</text>`;
+  $('#ring').innerHTML=s;
+}
+
+function renderAnag(){
+  const qq=$('#q').value.trim().toLowerCase();
+  const list=[...S.atl.values()].filter(a=>!qq||(a.nome+' '+a.cognome+' '+a.cognome+' '+a.nome+' '+(a.tel||'')).toLowerCase().includes(qq))
+    .sort((a,b)=>(a.cognome+a.nome).localeCompare(b.cognome+b.nome,'it'));
+  $('#anag').innerHTML=list.length?list.map(a=>{
+    const where=S.teams.flatMap(t=>t.slots.map((x,i)=>x===a.id?esc(t.nome)+' '+slotLbl(i):null).filter(Boolean));
+    const w=athWarn(a);
+    return `<tr><td>${S.ro?`<b>${esc(a.cognome+' '+a.nome)}</b>`:`<button class="link" data-ed="${esc(a.id)}">${esc(a.cognome+' '+a.nome)}</button>`}${w.length?`<div class="warn">${esc(w.join('; '))}</div>`:''}</td>
+      <td class="nw">${esc(fmtD(a.nascita))}</td><td>${esc((a.sesso||'').toUpperCase())}</td><td>${esc(a.taglia||'')}</td><td class="nw">${esc(a.tel||'')}</td><td>${esc(a.email||'')}</td>
+      <td>${where.join('<br>')||'<span class="muted">non assegnato</span>'}</td><td class="nw">${S.ro?'':`<button class="ico" data-ed="${esc(a.id)}">Modifica</button> <button class="ico" data-del="${esc(a.id)}">Elimina</button>`}</td></tr>`}).join('')
+    :`<tr><td colspan="8" class="muted">${S.atl.size?'Nessun atleta corrisponde alla ricerca.':G.db?'Anagrafica vuota.':'Accedi con Google per caricare i dati.'}</td></tr>`;
+}
+
+const RUOLI={admin:'Amministratore',referente:'Referente',lettore:'Lettore'};
+const PERM={owner:'Proprietario',organizer:'Gestore',fileOrganizer:'Gestore',writer:'Editor',commenter:'Commentatore',reader:'Visualizzatore'};
+function renderUsers(){
+  if(!S.admin){$('#users').innerHTML='';$('#extraPerm').innerHTML='';return}
+  const perms=G.perms||[];const pm=new Map(perms.filter(p=>p.emailAddress).map(p=>[p.emailAddress.toLowerCase(),p]));
+  $('#users').innerHTML=S.users.length?S.users.map(u=>{
+    const p=pm.get(u.email),me=u.email===G.me.email;
+    return `<tr><td><b>${esc(u.nome||u.email)}</b>${u.nome?`<div class="muted">${esc(u.email)}</div>`:''}${u.attivo?'':'<div class="err">disattivato</div>'}</td>
+      <td><select data-role="${esc(u.email)}" aria-label="Ruolo"${me?' disabled':''}>${Object.entries(RUOLI).map(([k,v])=>`<option value="${k}"${u.ruolo===k?' selected':''}>${v}</option>`).join('')}</select></td>
+      <td>${G.perms?(p?esc(PERM[p.role]||p.role):'<span class="warn">non condiviso</span>'):'<span class="muted">…</span>'}</td>
+      <td class="nw">${me?'<span class="muted">sei tu</span>':u.attivo?`<button class="ico" data-urm="${esc(u.email)}">Rimuovi</button>`:`<button class="ico" data-uon="${esc(u.email)}">Riattiva</button>`}</td></tr>`}).join('')
+    :'<tr><td colspan="4" class="muted">Nessun utente.</td></tr>';
+  const known=new Set(S.users.filter(u=>u.attivo).map(u=>u.email));
+  const extra=perms.filter(p=>p.type!=='user'||(!known.has((p.emailAddress||'').toLowerCase())&&p.role!=='owner'));
+  $('#extraPerm').innerHTML=extra.length?`<h2 class="sec">Accessi al file fuori elenco</h2><p class="muted">Queste persone o link possono aprire il file su Drive ma non sono tra gli utenti attivi dell'app.</p><ul class="checks">${extra.map(p=>`<li>${esc(p.type==='anyone'?'Chiunque abbia il link':p.type==='domain'?'Dominio '+(p.domain||''):p.emailAddress||p.type)} · ${esc(PERM[p.role]||p.role)} <button class="ico" data-prm="${esc(p.id)}">Revoca</button></li>`).join('')}</ul>`:'';
+}
+
+function renderCfg(){
+  const f=$('#fC');if(document.activeElement&&f.contains(document.activeElement))return;
+  ['clientId','apiKey','appId'].forEach(k=>f.elements[k].value=G.cfg[k]||'');
+  $('#fileInfo').innerHTML=G.file?`<b>${esc(G.file.name)}</b> · proprietario ${esc((G.file.owners||[]).map(o=>o.emailAddress).join(', ')||'—')}<br>ultima modifica ${esc(new Date(G.file.modifiedTime).toLocaleString('it-IT'))}${G.file.webViewLink&&/^https:\/\//.test(G.file.webViewLink)?` · <a href="${esc(G.file.webViewLink)}" target="_blank" rel="noopener noreferrer">apri su Drive</a>`:''}`
+    :G.cfg.fileId?'File scelto, accedi per caricarlo.':'Nessun file scelto.';
+  const ok=(b,t)=>`<li class="${b?'ok':'ko'}">${b?'✔':'✖'} ${t}</li>`;
+  $('#secList').innerHTML=ok(location.protocol==='https:'||location.hostname==='localhost','Pagina servita in HTTPS')
+    +ok(!!G.token,'Accesso con account Google (token solo in memoria, scade dopo un\'ora)')
+    +ok(!!G.me&&S.users.some(u=>u.email===G.me.email&&u.attivo),'Il tuo account è nell\'elenco utenti')
+    +(G.file?ok(G.file.writersCanShare===!1,'Solo il proprietario può condividere il file')+ok(!!G.perms&&!G.perms.some(p=>p.type==='anyone'||p.type==='domain'),'Il file non è condiviso tramite link pubblico'):'');
+  $('#bDlDb').disabled=!G.db;$('#bPick').disabled=!configured();
+}
+
+/* =================== modali =================== */
+let onOk=null;
+function modal(html,ok){$('#dlg').innerHTML=html;$('#ov').classList.add('on');onOk=ok;setTimeout(()=>{const f=$('#dlg input,#dlg select,#dlg button');f&&f.focus()},30)}
+function close(){$('#ov').classList.remove('on');onOk=null}
+function ask(title,text,okLbl){return new Promise(res=>{modal(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="dact"><button data-x>Annulla</button><button class="pri" data-ok>${esc(okLbl)}</button></div>`,()=>{close();res(true)});$('#dlg [data-x]').onclick=()=>{close();res(false)}})}
+let tt;function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),3500)}
+
+const SIZES=['','XS','S','M','L','XL','XXL','XXXL'];
+function editAth(id,prefill,assignSlot){
+  const a=id?S.atl.get(id):{nome:'',cognome:'',nascita:'',sesso:'',taglia:'',tel:'',email:'',note:'',...prefill};
+  modal(`<h2>${id?'Modifica atleta':'Nuovo atleta'}</h2><form class="form" id="fa">
+    <label>Nome*<input name="nome" required maxlength="120" value="${esc(a.nome)}"></label>
+    <label>Cognome*<input name="cognome" required maxlength="120" value="${esc(a.cognome)}"></label>
+    <label>Data di nascita<input name="nascita" type="date" value="${esc(a.nascita||'')}"></label>
+    <label>Sesso<select name="sesso">${['','m','f'].map(v=>`<option value="${v}"${a.sesso===v?' selected':''}>${v?v.toUpperCase():'—'}</option>`).join('')}</select></label>
+    <label>Taglia<select name="taglia">${SIZES.map(v=>`<option${a.taglia===v?' selected':''}>${v}</option>`).join('')}</select></label>
+    <label>Cellulare<input name="tel" inputmode="tel" maxlength="20" value="${esc(a.tel||'')}"></label>
+    <label class="w">Email<input name="email" type="email" maxlength="120" value="${esc(a.email||'')}"></label>
+    <label class="w">Note (anche per lo speaker)<input name="note" maxlength="500" value="${esc(a.note||'')}"></label>
+    <button type="submit" hidden></button></form><div class="dact"><button data-x>Annulla</button><button class="pri" data-ok>${assignSlot!=null?'Salva e assegna':'Salva'}</button></div>`,
+  async()=>{
+    const f=$('#fa');if(!f.reportValidity())return;
+    const d=Object.fromEntries(new FormData(f));const nid=id||uid('a');close();
+    try{await put('atleti',nid,d)}catch(e){return}
+    if(assignSlot!=null)assign(assignSlot,nid);
+    toast('Atleta salvato su Drive');
+  });
+  $('#dlg [data-x]').onclick=()=>{close();render()};
+}
+
+function editTeam(isNew){
+  const t=isNew?{nome:'',data:'05/06 dicembre 2026',portale:''}:curTeam();
+  modal(`<h2>${isNew?'Nuova squadra':'Modifica squadra'}</h2><form class="form" id="ft">
+    <label class="w">Nome squadra*<input name="nome" required maxlength="80" value="${esc(t.nome)}"></label>
+    <label>Data<input name="data" maxlength="60" value="${esc(t.data||'')}"></label>
+    <label>N. squadra sul portale<input name="portale" inputmode="numeric" pattern="\\d*" placeholder="es. 1075" value="${esc(t.portale||'')}"></label>
+    <p class="w muted" style="margin:0;font-size:14px">Il numero è quello nell'indirizzo del portale: …/home/team/<b>1075</b>/…</p>
+    <button type="submit" hidden></button></form><div class="dact"><button data-x>Annulla</button><button class="pri" data-ok>Salva</button></div>`,
+  async()=>{
+    const f=$('#ft');if(!f.reportValidity())return;
+    const d=Object.fromEntries(new FormData(f));const id=isNew?uid('t'):t.id;close();
+    try{await put('squadre',id,{nome:d.nome,data:d.data,portale:d.portale,slots:isNew?Array(N).fill(''):t.slots})}catch(e){return}
+    S.cur=id;render();
+  });
+  $('#dlg [data-x]').onclick=close;
+}
+
+/* =================== azioni squadra =================== */
+async function assign(i,id){
+  const t=curTeam();if(!t||t.slots[i]===id||S.ro)return;
+  S.undo.push({id:t.id,slots:[...t.slots]});if(S.undo.length>30)S.undo.shift();
+  const who=id&&S.atl.get(id);
+  try{await write(who?who.cognome+' '+who.nome+' assegnato a '+t.nome+' '+slotLbl(i):'liberata fascia '+t.nome+' '+slotLbl(i),db=>setSlot(db,t.id,i,id))}catch(e){S.undo.pop();return}
+  const r=$('#r'+i);if(r){r.classList.remove('flash');void r.offsetWidth;r.classList.add('flash')}
+}
+function onPick(inp){
+  const i=+inp.dataset.i,v=inp.value.trim();
+  if(!v){assign(i,'');return}
+  const a=[...S.atl.values()].find(x=>label(x)===v)||[...S.atl.values()].find(x=>keyName(x)===v.toLowerCase()||(x.cognome+' '+x.nome).toLowerCase()===v.toLowerCase());
+  if(a){assign(i,a.id);return}
+  const p=v.split(/\s+/);editAth(null,{cognome:p.length>1?p.slice(0,-1).join(' '):v,nome:p.length>1?p[p.length-1]:''},i);
+}
+const rowsOf=t=>t.slots.map((id,i)=>({i,a:id&&S.atl.get(id)}));
+function copyPortal(){
+  const t=curTeam();if(!t)return;
+  const head=['#','Dalle','Alle','Nome','Cognome','Data di Nascita','Sesso','Taglia','Tel. Cellulare (+39)','Email'];
+  const txt=[head.join('\t'),...rowsOf(t).map(({i,a})=>[i+1,slotLbl(i),pad(slotHour(i+1))+':00',a?a.nome:'',a?a.cognome:'',a?fmtD(a.nascita):'',a?(a.sesso||'').toUpperCase():'',a?a.taglia||'':'',a?a.tel||'':'',a?a.email||'':''].join('\t'))].join('\n');
+  navigator.clipboard.writeText(txt).then(()=>toast('Lista copiata: incollala nel riquadro dello script sul portale'),()=>{
+    modal(`<h2>Copia la lista</h2><p>Seleziona tutto il testo e copialo (Ctrl+C).</p><textarea rows="12" readonly>${esc(txt)}</textarea><div class="dact"><button class="pri" data-ok>Chiudi</button></div>`,close);
+    const ta=$('#dlg textarea');ta.focus();ta.select();
+  });
+}
+function saveFile(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+function exportXlsx(){
+  if(!window.XLSX){toast('Libreria Excel non ancora caricata, riprova tra un attimo');return}
+  const wb=XLSX.utils.book_new(),used=new Set();
+  const ser=iso=>{const[y,m,d]=iso.split('-').map(Number);return(Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5};
+  S.teams.forEach(t=>{
+    const aoa=[['NOME SQUADRA:','','',t.nome,'','','DATA:','','',t.data||''],['','Dalle','Alle','Nome','Cognome','Data di Nascita','Sesso','Taglia','Tel. Cellulare (+39)','Email']];
+    rowsOf(t).forEach(({i,a})=>aoa.push([i+1,{t:'n',v:slotHour(i)/24,z:'hh:mm'},{t:'n',v:slotHour(i+1)/24,z:'hh:mm'},a?a.nome:'',a?a.cognome:'',a&&a.nascita?{t:'n',v:ser(a.nascita),z:'dd/mm/yyyy'}:'',a?(a.sesso||'').toUpperCase():'',a?a.taglia||'':'',a?{t:'s',v:a.tel||''}:'',a?a.email||'':'']));
+    const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=[4,7,7,16,16,13,6,7,16,26].map(w=>({wch:w}));
+    let n=(t.nome||'Squadra').replace(/[\\\/?*\[\]:]/g,' ').slice(0,31),k=2;while(used.has(n))n=n.slice(0,28)+' '+k++;used.add(n);
+    XLSX.utils.book_append_sheet(wb,ws,n);
+  });
+  saveFile('Lista_Partecipanti_Telethon.xlsx',new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));toast('Excel scaricato');
+}
+
+/* =================== import da Excel =================== */
+function parseDate(v){
+  v=String(v||'').trim();if(!v)return'';let d,m,y,r;
+  if((r=v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/))){d=+r[1];m=+r[2];y=+r[3]}
+  else if((r=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))){y=+r[1];m=+r[2];d=+r[3]}
+  else if(/^\d{4,5}$/.test(v)){const t=new Date(Date.UTC(1899,11,30)+(+v)*864e5);d=t.getUTCDate();m=t.getUTCMonth()+1;y=t.getUTCFullYear()}
+  else return'';
+  if(y<100)y+=y>new Date().getFullYear()%100?1900:2000;
+  return m>=1&&m<=12&&d>=1&&d<=31?y+'-'+pad(m)+'-'+pad(d):'';
+}
+function parseSlot(v){v=String(v||'').trim().replace(',','.');const r=v.match(/^(\d{1,2})[:.](\d{2})$/);let h=r?+r[1]:!isNaN(parseFloat(v))&&v!==''?Math.round(parseFloat(v)*24)%24:null;return h==null||h>23?null:(h-H0+24)%24}
+let plan=null;
+function preview(){
+  const lines=$('#imTxt').value.replace(/\r/g,'').split('\n').filter(l=>l.trim());
+  const hi=lines.findIndex(l=>/cognome/i.test(l)&&/nome/i.test(l));
+  if(hi<0){$('#imOut').innerHTML='<p class="err">Riga di intestazione non trovata: copia partendo dalla riga "Dalle, Alle, Nome, Cognome…".</p>';$('#bImp').disabled=!0;return}
+  const h=lines[hi].split('\t').map(x=>x.trim().toLowerCase()),col=f=>h.findIndex(f);
+  const C={dalle:col(x=>x==='dalle'),nome:col(x=>x==='nome'),cognome:col(x=>x==='cognome'),nascita:col(x=>x.startsWith('data')),sesso:col(x=>x.startsWith('sesso')),taglia:col(x=>x.startsWith('taglia')),tel:col(x=>x.startsWith('tel')||x.startsWith('cell')),email:col(x=>x.startsWith('email'))};
+  const byName=new Map([...S.atl.values()].map(a=>[keyName(a),a]));
+  plan=[];
+  lines.slice(hi+1).forEach(l=>{
+    const c=l.split('\t'),g=k=>C[k]>=0?String(c[C[k]]||'').trim():'';
+    if(!g('nome')||!g('cognome'))return;
+    const d={nome:g('nome'),cognome:g('cognome'),nascita:parseDate(g('nascita')),sesso:g('sesso').toLowerCase().charAt(0).replace(/[^mf]/,''),taglia:g('taglia').toUpperCase(),tel:g('tel'),email:g('email')};
+    const ex=byName.get(keyName(d))||plan.find(p=>keyName(p.d)===keyName(d))?.ex;
+    plan.push({d,ex,slot:parseSlot(g('dalle'))});
+  });
+  const nNew=new Set(plan.filter(p=>!p.ex).map(p=>keyName(p.d))).size,nUpd=new Set(plan.filter(p=>p.ex).map(p=>p.ex.id)).size,tid=$('#imTeam').value;
+  $('#imOut').innerHTML=`<p><b>${plan.length}</b> righe lette: <b>${nNew}</b> atleti nuovi, <b>${nUpd}</b> già in anagrafica (verranno aggiornati i campi compilati)${tid?`, <b>${plan.filter(p=>p.slot!=null).length}</b> fasce assegnate alla squadra scelta`:''}.</p>`
+    +`<div class="scroll"><table class="stack"><thead><tr><th>Fascia</th><th>Atleta</th><th>Nascita</th><th>Sesso</th><th>Cellulare</th><th>Stato</th></tr></thead><tbody>${plan.map(p=>`<tr><td>${p.slot==null?'—':slotLbl(p.slot)}</td><td>${esc(p.d.cognome+' '+p.d.nome)}</td><td>${esc(fmtD(p.d.nascita))}</td><td>${esc(p.d.sesso.toUpperCase())}</td><td>${esc(p.d.tel)}</td><td>${p.ex?'aggiorna':'nuovo'}</td></tr>`).join('')}</tbody></table></div>`;
+  $('#bImp').disabled=!plan.length;
+}
+async function doImport(){
+  if(!plan||!plan.length)return;$('#bImp').disabled=!0;
+  const tid=$('#imTeam').value,t=S.teams.find(x=>x.id===tid);
+  try{
+    await batch(async()=>{
+      const done=new Map(),slots=t?[...t.slots]:null;
+      for(const p of plan){
+        const k=keyName(p.d);let id=done.get(k);
+        if(!id){id=p.ex?p.ex.id:uid('a');const base=p.ex?{...S.atl.get(p.ex.id)}:{note:''};Object.entries(p.d).forEach(([f,v])=>{if(v||!base[f])base[f]=v});
+          await put('atleti',id,base);done.set(k,id)}
+        if(slots&&p.slot!=null)slots[p.slot]=id;
+      }
+      if(t){S.undo.push({id:t.id,slots:[...t.slots]});await put('squadre',t.id,teamData({...t,slots}))}
+    });
+  }catch(e){return}
+  toast('Importazione salvata su Drive');plan=null;$('#imTxt').value='';$('#imOut').innerHTML='';
+  if(t){S.cur=t.id;S.tab='sq'}render();
+}
+
+/* =================== utenti =================== */
+async function loadPerms(){
+  if(!S.admin)return;
+  try{const r=await gfetch(API+'files/'+fid()+'/permissions?supportsAllDrives=true&fields=permissions(id,type,role,emailAddress,domain,displayName)');G.perms=r.permissions||[]}catch(e){G.perms=null;fail(e)}
+  render();
+}
+const driveRole=r=>r==='lettore'?'reader':'writer';
+async function grant(email,ruolo){
+  const p=(G.perms||[]).find(x=>(x.emailAddress||'').toLowerCase()===email);
+  if(p&&p.role==='owner')return;
+  const msg='Sei stato aggiunto alla gestione squadre della Staffetta Telethon. Apri l\'app: '+location.origin+location.pathname;
+  if(p){if(p.role!==driveRole(ruolo))await gfetch(API+'files/'+fid()+'/permissions/'+encodeURIComponent(p.id)+'?supportsAllDrives=true',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:driveRole(ruolo)})})}
+  else await gfetch(API+'files/'+fid()+'/permissions?supportsAllDrives=true&sendNotificationEmail=true&emailMessage='+encodeURIComponent(msg),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'user',role:driveRole(ruolo),emailAddress:email})});
+}
+async function revoke(email){
+  const p=(G.perms||[]).find(x=>(x.emailAddress||'').toLowerCase()===email);
+  if(p&&p.role!=='owner')await gfetch(API+'files/'+fid()+'/permissions/'+encodeURIComponent(p.id)+'?supportsAllDrives=true',{method:'DELETE'});
+}
+
+/* =================== sessione =================== */
+function sessionUi(){
+  const on=!!G.token&&!!G.me;
+  $('#bIn').hidden=on;$('#bOut').hidden=!on;$('#who').textContent=on?(G.me.name||G.me.email):'';
+}
+function setNote(t){$('#note').textContent=t||''}
+async function connect(){
+  if(!configured()){S.tab='cfg';render();setNote('Prima configura il collegamento a Google (Impostazioni).');return}
+  const tp=getToken(!0);  // va chiamato subito, dentro il click
+  try{
+    await tp;
+    const ab=await gfetch(API+'about?fields=user(emailAddress,displayName)');
+    G.me={email:String(ab.user.emailAddress||'').toLowerCase(),name:ab.user.displayName||''};
+    sessionUi();
+    if(!G.cfg.fileId){S.tab='cfg';render();setNote('Ora scegli il file staffetta.db su Drive.');return}
+    setNote('Caricamento del database da Drive…');
+    await openDb();await checkAccess();
+  }catch(e){
+    if(e.status===404){S.tab='cfg';render();setNote('Prima volta su questo account: premi "Scegli il file staffetta.db su Drive" e selezionalo (se te l\'hanno condiviso è in "Condivisi con me"). Serve a Google per autorizzare l\'app su quel file.')}
+    else setNote(e.message||'Accesso non riuscito.');sessionUi()}
+}
+async function checkAccess(){
+  const can=G.file.capabilities||{};
+  let me=S.users.find(u=>u.email===G.me.email);
+  if(!S.users.length&&can.canShare&&can.canEdit){
+    S.ro=!1;
+    await write('primo accesso: '+G.me.email+' diventa amministratore',db=>db.run('INSERT INTO utenti(email,nome,ruolo,attivo,aggiunto_il,aggiunto_da) VALUES(?,?,?,1,?,?)',[G.me.email,G.me.name,'admin',nowIso(),G.me.email]));
+    me=S.users.find(u=>u.email===G.me.email);
+  }
+  if(!me||!me.attivo){
+    if(G.db)G.db.close();G.db=null;G.file=null;S.atl=new Map();S.teams=[];S.users=[];S.ro=!0;S.admin=!1;render();
+    setNote('Il tuo account ('+G.me.email+') non è autorizzato a usare questa app. Chiedi all\'amministratore di aggiungerti.');return;
+  }
+  S.ro=me.ruolo==='lettore'||!can.canEdit;
+  S.admin=me.ruolo==='admin'&&!!can.canShare;
+  setNote(S.ro?'Accesso in sola lettura.':'');
+  render();
+  if(S.admin)loadPerms();
+}
+function signOut(){
+  if(G.token&&window.google)try{google.accounts.oauth2.revoke(G.token,()=>{})}catch(e){}
+  G.token=null;G.me=null;if(G.db)G.db.close();G.db=null;G.file=null;G.perms=null;
+  S.atl=new Map();S.teams=[];S.users=[];S.undo=[];S.ro=!0;S.admin=!1;sessionUi();render();setNote('Sei uscito.');
+}
+function pickFile(){
+  if(!G.cfg.apiKey||!G.cfg.appId){toast('Inserisci chiave API e numero progetto in Impostazioni.');return}
+  const tp=getToken(!0);
+  tp.then(tok=>new Promise((res,rej)=>{
+    if(!window.gapi)return rej({message:'Libreria Google Picker non caricata.'});
+    gapi.load('picker',{callback:res,onerror:()=>rej({message:'Google Picker non disponibile.'})});
+  }).then(()=>{
+    const view=new google.picker.DocsView(google.picker.ViewId.DOCS).setIncludeFolders(!0).setSelectFolderEnabled(!1).setMode(google.picker.DocsViewMode.LIST).setQuery('staffetta');
+    new google.picker.PickerBuilder().addView(view).addView(new google.picker.DocsView(google.picker.ViewId.DOCS).setIncludeFolders(!0).setOwnedByMe(!1))
+      .setOAuthToken(tok).setDeveloperKey(G.cfg.apiKey).setAppId(G.cfg.appId).setLocale('it').setTitle('Scegli staffetta.db')
+      .setCallback(async d=>{if(d.action!==google.picker.Action.PICKED)return;const f=d.docs&&d.docs[0];if(!f||!RX.fileId.test(f.id))return;
+        G.cfg.fileId=f.id;saveCfg();G.perms=null;
+        try{if(!G.me){const ab=await gfetch(API+'about?fields=user(emailAddress,displayName)');G.me={email:String(ab.user.emailAddress||'').toLowerCase(),name:ab.user.displayName||''};sessionUi()}
+          setNote('Caricamento del database da Drive…');await openDb();await checkAccess();toast('Database collegato: '+G.file.name)}catch(e){setNote(e.message||'File non valido.')}})
+      .build().setVisible(!0);
+  })).catch(e=>fail(e));
+}
+
+/* =================== eventi =================== */
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button,path');if(!b)return;
+  if(b.dataset.t){S.tab=b.dataset.t;render();return}
+  if(b.hasAttribute('data-ok')&&onOk){onOk();return}
+  if(b.dataset.ed){editAth(b.dataset.ed);return}
+  if(b.dataset.clr!=null){assign(+b.dataset.clr,'');return}
+  if(b.dataset.s!=null){const r=$('#r'+b.dataset.s);if(!r)return;r.scrollIntoView({behavior:'smooth',block:'center'});const i=r.querySelector('input');i&&!i.disabled&&i.focus({preventScroll:true});return}
+  if(b.dataset.del){
+    const a=S.atl.get(b.dataset.del);if(!a)return;
+    const used=S.teams.filter(t=>t.slots.includes(a.id));
+    if(!await ask('Eliminare '+a.cognome+' '+a.nome+'?',used.length?'Verrà tolto anche dalle fasce di: '+used.map(t=>t.nome).join(', ')+'.':'L\'atleta verrà rimosso dall\'anagrafica.','Elimina'))return;
+    try{await del('atleti',a.id);toast('Atleta eliminato')}catch(e){}
+    return;
+  }
+  if(b.dataset.urm){
+    const em=b.dataset.urm;if(!await ask('Rimuovere '+em+'?','Perderà l\'accesso all\'app e la condivisione del file su Drive.','Rimuovi'))return;
+    try{await revoke(em);await write('rimosso utente '+em,db=>db.run('UPDATE utenti SET attivo=0 WHERE email=?',[em]));toast('Utente rimosso')}catch(e){fail(e)}
+    loadPerms();return;
+  }
+  if(b.dataset.uon){
+    const em=b.dataset.uon,u=S.users.find(x=>x.email===em);
+    try{await grant(em,u.ruolo);await write('riattivato utente '+em,db=>db.run('UPDATE utenti SET attivo=1 WHERE email=?',[em]))}catch(e){fail(e)}
+    loadPerms();return;
+  }
+  if(b.dataset.prm){
+    if(!await ask('Revocare questo accesso al file?','Chi usa questo accesso non potrà più aprire il database su Drive.','Revoca'))return;
+    try{await gfetch(API+'files/'+fid()+'/permissions/'+encodeURIComponent(b.dataset.prm)+'?supportsAllDrives=true',{method:'DELETE'});toast('Accesso revocato')}catch(e){fail(e)}
+    loadPerms();
+  }
+});
+document.addEventListener('change',async e=>{
+  const s=e.target;
+  if(s.matches('.pick'))onPick(s);
+  if(s.dataset&&s.dataset.role){
+    const em=s.dataset.role,r=s.value;
+    try{await grant(em,r);await write('ruolo di '+em+' → '+r,db=>db.run('UPDATE utenti SET ruolo=? WHERE email=?',[r,em]));toast('Ruolo aggiornato')}catch(err){fail(err)}
+    loadPerms();
+  }
+});
+$('#ov').addEventListener('click',e=>{if(e.target.id==='ov')close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#ov').classList.contains('on'))close()});
+document.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(e.target.id==='fC'){
+    const f=e.target,c={};let bad=[];
+    [['clientId','Client ID'],['apiKey','Chiave API'],['appId','Numero progetto']].forEach(([k,l])=>{const v=f.elements[k].value.trim();if(v&&!RX[k].test(v))bad.push(l);c[k]=v});
+    if(bad.length){toast('Formato non valido: '+bad.join(', '));return}
+    if(c.clientId!==G.cfg.clientId){G.tc=null;G.token=null}
+    Object.assign(G.cfg,c);for(const k in c)if(!c[k])delete G.cfg[k];saveCfg();toast('Impostazioni salvate');render();return;
+  }
+  if(e.target.id==='fU'){
+    const f=e.target,em=f.elements.email.value.trim().toLowerCase(),nome=f.elements.nome.value.trim().slice(0,80),r=f.elements.ruolo.value;
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){toast('Email non valida');return}
+    try{await grant(em,r);await write('aggiunto utente '+em+' ('+r+')',db=>db.run('INSERT INTO utenti(email,nome,ruolo,attivo,aggiunto_il,aggiunto_da) VALUES(?,?,?,1,?,?) ON CONFLICT(email) DO UPDATE SET nome=excluded.nome,ruolo=excluded.ruolo,attivo=1',[em,nome,r,nowIso(),G.me.email]));
+      f.reset();toast('Utente aggiunto e file condiviso')}catch(err){fail(err)}
+    loadPerms();return;
+  }
+  if(onOk)onOk();
+});
+$('#grid').addEventListener('keydown',e=>{if(e.target.matches('.pick')&&e.key==='Enter'){e.preventDefault();e.target.blur()}});
+$('#team').onchange=e=>{S.cur=e.target.value;render()};
+$('#q').oninput=renderAnag;
+$('#bNew').onclick=()=>editTeam(!0);
+$('#bEditT').onclick=()=>editTeam(!1);
+$('#bDelT').onclick=async()=>{const t=curTeam();if(t&&await ask('Eliminare la squadra '+t.nome+'?','Gli atleti restano in anagrafica.','Elimina squadra')){try{await del('squadre',t.id);S.cur=null;render()}catch(e){}}};
+$('#bAddA').onclick=()=>editAth(null);
+$('#bCopy').onclick=copyPortal;
+$('#bXlsx').onclick=exportXlsx;
+$('#bUndo').onclick=async()=>{const t=curTeam();const k=S.undo.map(u=>u.id).lastIndexOf(t.id);if(k<0)return;const u=S.undo.splice(k,1)[0];try{await put('squadre',t.id,teamData({...t,slots:u.slots}));toast('Modifica annullata')}catch(e){}};
+$('#bReload').onclick=async()=>{if(!G.db)return connect();try{await openDb();await checkAccess();toast('Dati aggiornati da Drive')}catch(e){fail(e)}};
+$('#bPrev').onclick=preview;
+$('#bImp').onclick=doImport;
+$('#imTeam').onchange=()=>{if(plan)preview()};
+$('#bIn').onclick=connect;
+$('#bOut').onclick=signOut;
+$('#bPick').onclick=pickFile;
+$('#bDlDb').onclick=()=>{if(!G.db)return;const d=new Date();saveFile('staffetta_'+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'.db',new Blob([G.db.export()],{type:'application/x-sqlite3'}));G.db.run('PRAGMA foreign_keys=ON')};
+$('#bLog').onclick=()=>{
+  if(!G.db)return;const rows=q('SELECT ts,utente,azione FROM storico ORDER BY id DESC LIMIT 300');
+  modal(`<h2>Ultime modifiche</h2><div class="scroll" style="max-height:60vh"><table><thead><tr><th>Quando</th><th>Chi</th><th>Cosa</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="nw">${esc(String(r.ts).replace('T',' ').slice(5,16).replace(/^(\d\d)-(\d\d)/,'$2/$1'))}</td><td>${esc(r.utente)}</td><td>${esc(r.azione)}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">Nessuna modifica.</td></tr>'}</tbody></table></div><div class="dact"><button class="pri" data-ok>Chiudi</button></div>`,close);
+};
+$('#bLockShare').onclick=async()=>{
+  if(!G.file)return;
+  try{const r=await gfetch(API+'files/'+fid()+'?supportsAllDrives=true&fields=writersCanShare',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({writersCanShare:!1})});G.file.writersCanShare=r.writersCanShare;toast('Ora solo il proprietario può condividere il file');render()}catch(e){fail(e)}
+};
+$('#bLink').onclick=()=>{
+  const c={clientId:G.cfg.clientId,apiKey:G.cfg.apiKey,appId:G.cfg.appId,fileId:G.cfg.fileId};
+  const url=location.origin+location.pathname+'#config='+btoa(JSON.stringify(c)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  navigator.clipboard.writeText(url).then(()=>toast('Link copiato: contiene solo le impostazioni di collegamento, non dati né password'),()=>{modal(`<h2>Link per i referenti</h2><textarea rows="4" readonly>${esc(url)}</textarea><div class="dact"><button class="pri" data-ok>Chiudi</button></div>`,close);$('#dlg textarea').select()});
+};
+/* se un altro referente salva, ricarica (ogni 20 s, solo con la pagina visibile e senza modifiche in corso) */
+setInterval(async()=>{
+  if(!G.db||!G.token||document.hidden||$('#ov').classList.contains('on')||G.batch)return;
+  const f=document.activeElement;if(f&&f.matches&&f.matches('.pick,#imTxt,#q,#fC input,#fU input'))return;
+  try{const m=await gfetch(API+'files/'+fid()+'?supportsAllDrives=true&fields=version');if(m.version!==G.version){await (G.busy=G.busy.then(()=>openDb()));await checkAccess()}}catch(e){if(e.code==='auth')setNote(e.message)}
+},20000);
+
+/* =================== avvio =================== */
+loadCfg();
+if(!configured())S.tab='cfg';
+render();sessionUi();
+setNote(configured()?'Premi "Accedi con Google" per caricare il database.':'Prima configura il collegamento a Google qui sotto.');
+initSqlJs({locateFile:f=>f}).then(SQL=>{G.SQL=SQL}).catch(()=>setNote('Impossibile avviare il motore del database (sql-wasm.wasm mancante?).'));
+}
+</script>
+</body>
+</html>
