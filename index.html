@@ -127,6 +127,7 @@ body.ro .w-ed{display:none!important}body:not(.adm) .w-adm{display:none!importan
             <button class="pri" id="bXlsx">Scarica Excel (tutte le squadre)</button>
             <button id="bCopy">Copia lista per il portale</button>
             <button id="bUndo" class="w-ed" disabled>Annulla ultima modifica</button>
+            <button id="bClrAll" class="w-ed">Libera tutte le fasce</button>
             <button id="bReload">Ricarica da Drive</button>
             <a id="portal" class="muted" href="#" target="_blank" rel="noopener noreferrer" hidden>Apri "Nuovo Atleta" sul portale</a>
           </div>
@@ -421,6 +422,7 @@ function renderTeam(t){
     +`<li><b>${errs}</b> conflitti · <b>${warns}</b> fasce con dati da completare</li>`+(t.data?`<li>${esc(t.data)}</li>`:'');
   const p=$('#portal');if(t.portale&&/^\d+$/.test(t.portale)){p.hidden=!1;p.href='https://iscrizioni.telethonudine.it/home/team/'+t.portale+'/athlete/add'}else p.hidden=!0;
   $('#bUndo').disabled=!S.undo.some(u=>u.id===t.id);
+  $('#bClrAll').disabled=!filled;
 }
 
 function drawRing(t){
@@ -767,6 +769,12 @@ $('#bDelT').onclick=async()=>{const t=curTeam();if(t&&await ask('Eliminare la sq
 $('#bAddA').onclick=()=>editAth(null);
 $('#bCopy').onclick=copyPortal;
 $('#bXlsx').onclick=exportXlsx;
+$('#bClrAll').onclick=async()=>{
+  const t=curTeam();if(!t||S.ro)return;const n=t.slots.filter(Boolean).length;if(!n)return;
+  if(!await ask('Liberare tutte le fasce di '+t.nome+'?','Verranno tolti '+n+' atleti dalle 24 fasce. Gli atleti restano in anagrafica e puoi tornare indietro con "Annulla ultima modifica".','Libera tutte'))return;
+  S.undo.push({id:t.id,slots:[...t.slots]});if(S.undo.length>30)S.undo.shift();
+  try{await write('liberate tutte le fasce di '+t.nome,db=>db.run('UPDATE fasce SET atleta=NULL WHERE squadra=?',[t.id]));toast('Fasce liberate')}catch(e){S.undo.pop()}
+};
 $('#bUndo').onclick=async()=>{const t=curTeam();const k=S.undo.map(u=>u.id).lastIndexOf(t.id);if(k<0)return;const u=S.undo.splice(k,1)[0];try{await put('squadre',t.id,teamData({...t,slots:u.slots}));toast('Modifica annullata')}catch(e){}};
 $('#bReload').onclick=async()=>{if(!G.db)return connect();try{await openDb();await checkAccess();toast('Dati aggiornati da Drive')}catch(e){fail(e)}};
 $('#bPrev').onclick=preview;
