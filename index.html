@@ -86,6 +86,14 @@ tr.flash td{animation:fl 1.2s}
 .guide{background:var(--soft);border-radius:12px;padding:16px 20px}.guide summary{font-weight:700;cursor:pointer;min-height:32px}.guide li{margin:8px 0}
 .checks{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px}.checks .ok{color:var(--ok)}.checks .ko{color:var(--amb)}
 .checks li .ico{margin-left:8px}
+#pop{position:fixed;z-index:8;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.22);max-height:340px;overflow:auto;padding:4px 0;display:none}
+#pop.on{display:block}
+#pop .g{font:600 12px Barlow,sans-serif;color:var(--mut);padding:8px 12px 4px;text-transform:none}
+#pop .it{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;cursor:pointer;min-height:40px;align-items:center}
+#pop .it small{color:var(--mut);white-space:nowrap}
+#pop .it.hi,#pop .it:hover{background:var(--soft)}
+#pop .it.cur{font-weight:700}
+#pop .act{color:var(--redk);font-weight:600}
 body.ro .w-ed{display:none!important}body:not(.adm) .w-adm{display:none!important}
 @media(max-width:900px){.cfg{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -221,6 +229,7 @@ body.ro .w-ed{display:none!important}body:not(.adm) .w-adm{display:none!importan
 <datalist id="dl"></datalist>
 <div id="ov"><div id="dlg" role="dialog" aria-modal="true"></div></div>
 <div id="toast" role="status"></div>
+<div id="pop" role="listbox"></div>
 
 <script src="sql-wasm.js"></script>
 <script src="xlsx.full.min.js" defer></script>
@@ -413,7 +422,7 @@ function renderTeam(t){
     const msg=is.err.map(x=>`<div class="err">${esc(x)}</div>`).join('')+is.warn.map(x=>`<div class="warn">${esc(x)}</div>`).join('');
     return `<tr id="r${i}" class="${id?'':'empty'}">
       <td><div class="time">${slotLbl(i)}<small>fino alle ${pad(slotHour(i+1))}:00 · fraz. ${i+1}</small></div></td>
-      <td><input class="pick" list="dl" data-i="${i}" value="${a?esc(label(a)):''}" placeholder="${S.ro?'':'Scegli o scrivi un nome…'}" aria-label="Atleta fascia ${slotLbl(i)}"${S.ro?' disabled':''}>${id&&!S.ro?`<div class="mini">${a?`<button class="link" data-ed="${esc(id)}">Modifica dati</button> · `:''}<button class="link" data-clr="${i}">Libera fascia</button></div>`:''}</td>
+      <td><input class="pick" autocomplete="off" role="combobox" aria-expanded="false" data-i="${i}" value="${a?esc(label(a)):''}" placeholder="${S.ro?'':'Scegli o scrivi un nome…'}" aria-label="Atleta fascia ${slotLbl(i)}"${S.ro?' disabled':''}>${id&&!S.ro?`<div class="mini">${a?`<button class="link" data-ed="${esc(id)}">Modifica dati</button> · `:''}<button class="link" data-clr="${i}">Libera fascia</button></div>`:''}</td>
       <td class="nw">${a?esc(fmtD(a.nascita)):''}</td><td class="nw">${a?esc([(a.sesso||'').toUpperCase(),a.taglia].filter(Boolean).join(' · ')):''}</td>
       <td class="nw">${a?esc(a.tel||''):''}</td><td style="min-width:140px">${msg}</td></tr>`;
   }).join('');
@@ -733,7 +742,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('change',async e=>{
   const s=e.target;
-  if(s.matches('.pick'))onPick(s);
+  if(s.matches('.pick')&&s.value!==s.dataset.orig)onPick(s);
   if(s.dataset&&s.dataset.role){
     const em=s.dataset.role,r=s.value;
     try{await grant(em,r);await write('ruolo di '+em+' → '+r,db=>db.run('UPDATE utenti SET ruolo=? WHERE email=?',[r,em]));toast('Ruolo aggiornato')}catch(err){fail(err)}
@@ -760,7 +769,54 @@ document.addEventListener('submit',async e=>{
   }
   if(onOk)onOk();
 });
-$('#grid').addEventListener('keydown',e=>{if(e.target.matches('.pick')&&e.key==='Enter'){e.preventDefault();e.target.blur()}});
+/* menu a tendina atleti: si apre al clic sulla casella, mostra tutti gli atleti, si filtra scrivendo */
+const P={inp:null,items:[],hi:-1};
+function popOpen(inp){P.inp=inp;inp.setAttribute('aria-expanded','true');inp.dataset.orig=inp.value;inp.select();popFill();}
+function popClose(){if(P.inp)P.inp.setAttribute('aria-expanded','false');P.inp=null;$('#pop').classList.remove('on')}
+function popFill(){
+  const inp=P.inp;if(!inp)return;const t=curTeam(),i=+inp.dataset.i,curId=t?t.slots[i]:'';
+  const txt=inp.value.trim().toLowerCase(),all=inp.value===inp.dataset.orig||!txt;
+  const words=txt.split(/\s+/).filter(Boolean);
+  const where=id=>S.teams.flatMap(x=>x.slots.map((y,k)=>y===id?(x.id===t.id?'':x.nome+' ')+slotLbl(k):null).filter(Boolean)).join(', ');
+  const list=[...S.atl.values()].filter(a=>all||words.every(w=>(a.cognome+' '+a.nome+' '+(a.nascita?fmtD(a.nascita):'')).toLowerCase().includes(w)))
+    .sort((a,b)=>(a.cognome+a.nome).localeCompare(b.cognome+b.nome,'it'));
+  const groups=[['Liberi',a=>!where(a.id)],['Già in questa squadra',a=>t.slots.includes(a.id)],['In altre squadre',a=>where(a.id)&&!t.slots.includes(a.id)]];
+  P.items=[];let h='';
+  if(curId){P.items.push({clr:1});h+=`<div class="it act" data-k="0">Libera questa fascia</div>`}
+  groups.forEach(([g,f])=>{const L=list.filter(f);if(!L.length)return;h+=`<div class="g">${g} (${L.length})</div>`;
+    L.forEach(a=>{P.items.push({id:a.id});const w=where(a.id);h+=`<div class="it${a.id===curId?' cur':''}" role="option" data-k="${P.items.length-1}"><span>${esc(label(a))}</span>${w?`<small>${esc(w)}</small>`:''}</div>`})});
+  if(!all&&txt){P.items.push({nuovo:1});h+=`<div class="it act" data-k="${P.items.length-1}">+ Nuovo atleta "${esc(inp.value.trim())}"</div>`}
+  if(!list.length&&!h)h='<div class="g">Nessun atleta</div>';
+  const pop=$('#pop');pop.innerHTML=h;P.hi=-1;popPos();pop.classList.add('on');
+  const cur=pop.querySelector('.it.cur');if(cur&&all)cur.scrollIntoView({block:'center'});
+}
+function popPos(){
+  const inp=P.inp,pop=$('#pop');if(!inp)return;
+  const r=inp.getBoundingClientRect(),below=innerHeight-r.bottom;
+  pop.style.left=Math.max(8,Math.min(r.left,innerWidth-Math.max(r.width,320)-8))+'px';pop.style.width=Math.max(r.width,320)+'px';
+  if(below<240&&r.top>below){pop.style.top='';pop.style.bottom=(innerHeight-r.top+4)+'px';pop.style.maxHeight=Math.min(340,r.top-12)+'px'}
+  else{pop.style.bottom='';pop.style.top=(r.bottom+4)+'px';pop.style.maxHeight=Math.min(340,below-12)+'px'}
+}
+function popChoose(k){
+  const inp=P.inp,it=P.items[k];if(!inp||!it)return;const i=+inp.dataset.i;
+  if(it.clr){inp.value='';inp.dataset.orig='';popClose();inp.blur();assign(i,'');return}
+  if(it.nuovo){const v=inp.value.trim();inp.dataset.orig=v;popClose();inp.blur();onPick(Object.assign(inp,{value:v}));return}
+  const a=S.atl.get(it.id);inp.value=label(a);inp.dataset.orig=inp.value;popClose();inp.blur();assign(i,it.id);
+}
+function popHi(n){const els=[...$('#pop').querySelectorAll('.it')];if(!els.length)return;P.hi=(n+els.length)%els.length;els.forEach((e,k)=>e.classList.toggle('hi',k===P.hi));els[P.hi].scrollIntoView({block:'nearest'})}
+$('#grid').addEventListener('focusin',e=>{if(e.target.matches('.pick')&&!e.target.disabled)popOpen(e.target)});
+$('#grid').addEventListener('click',e=>{if(e.target.matches('.pick')&&!e.target.disabled&&P.inp!==e.target)popOpen(e.target)});
+$('#grid').addEventListener('input',e=>{if(e.target===P.inp)popFill()});
+$('#grid').addEventListener('focusout',e=>{if(e.target===P.inp){const inp=P.inp;setTimeout(()=>{if(P.inp===inp&&document.activeElement!==inp)popClose()},150)}});
+$('#pop').addEventListener('mousedown',e=>{e.preventDefault();const it=e.target.closest('.it');if(it)popChoose(+it.dataset.k)});
+$('#grid').addEventListener('keydown',e=>{
+  if(!e.target.matches('.pick'))return;
+  if(e.key==='ArrowDown'){e.preventDefault();if(!P.inp)popOpen(e.target);popHi(P.hi+1)}
+  else if(e.key==='ArrowUp'){e.preventDefault();popHi(P.hi-1)}
+  else if(e.key==='Escape'&&P.inp){e.preventDefault();e.stopPropagation();e.target.value=e.target.dataset.orig||'';popClose()}
+  else if(e.key==='Enter'){e.preventDefault();const el=$('#pop .it.hi');if(el&&P.inp)popChoose(+el.dataset.k);else{popClose();e.target.blur()}}
+});
+addEventListener('scroll',e=>{if(P.inp&&e.target!==$('#pop'))popPos()},true);addEventListener('resize',popPos);
 $('#team').onchange=e=>{S.cur=e.target.value;render()};
 $('#q').oninput=renderAnag;
 $('#bNew').onclick=()=>editTeam(!0);
